@@ -326,6 +326,18 @@ input,select,textarea,.gf{border:1px solid #C9D7E5;border-radius:7px;background:
 
 /* Indicadores regulatorios CVI, DAFP y estimacion de multa */
 .indicator-panel{margin:16px 0 18px;padding:16px;background:#fff;border:1px solid #DCE5EF;border-radius:14px;box-shadow:0 4px 14px rgba(25,55,90,.07)}
+/* Vista resumida: solo CVI y DAFP quedan expuestos al abrir el dashboard. */
+.indicator-panel>.indicator-grid:first-of-type{margin:12px 0 0}
+.indicator-panel>.indicator-grid:first-of-type .indicator-card{min-height:112px}
+.indicator-panel .indicator-value{font-size:30px}
+.indicator-panel .indicator-card>details>summary{list-style:none}
+.indicator-panel .indicator-card>details>summary::-webkit-details-marker{display:none}
+.indicator-panel .indicator-card>details>summary:before{content:'▸';display:inline-block;margin-right:6px;transition:transform .15s ease}
+.indicator-panel .indicator-card>details[open]>summary:before{transform:rotate(90deg)}
+.indicator-panel>.indicator-more>summary,.indicator-panel>#regMethodSettings>summary{list-style:none}
+.indicator-panel>.indicator-more>summary::-webkit-details-marker,.indicator-panel>#regMethodSettings>summary::-webkit-details-marker{display:none}
+.indicator-panel>.indicator-more>summary:before,.indicator-panel>#regMethodSettings>summary:before{content:'▸';display:inline-block;margin-right:7px;transition:transform .15s ease}
+.indicator-panel>.indicator-more[open]>summary:before,.indicator-panel>#regMethodSettings[open]>summary:before{transform:rotate(90deg)}
 .indicator-head{display:flex;justify-content:space-between;gap:10px;align-items:flex-start;flex-wrap:wrap}
 .indicator-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(245px,1fr));gap:12px;margin:12px 0}
 .indicator-card{border:1px solid #DCE5EF;border-radius:12px;padding:13px;background:#F8FAFD}
@@ -2275,9 +2287,14 @@ try{
 const fmtNum=v=>Number(v||0).toLocaleString('es-PE',{maximumFractionDigits:2});
 const fmtPct=v=>Number(v||0).toFixed(2)+' %';
 function indicatorPanel(){
- const quarters=[...new Set(D.flatMap(r=>[r.reg?qq(r.reg):null,r.venc?qq(r.venc):null]).filter(Boolean))].sort();
- if(!quarters.length)return '';
- if(!INDICATOR_Q||!quarters.includes(INDICATOR_Q))INDICATOR_Q=quarters[quarters.length-1];
+ // El trimestre calendario actual siempre forma parte de las opciones,
+ // aunque todavía no existan registros para ese periodo.
+ const today=new Date();
+ const currentQuarter=`${today.getFullYear()}-T${Math.floor(today.getMonth()/3)+1}`;
+ const quarters=[...new Set([...D.flatMap(r=>[r.reg?qq(r.reg):null,r.venc?qq(r.venc):null]).filter(Boolean),currentQuarter])].sort();
+ // En el primer ingreso se selecciona el trimestre actual; se conserva
+ // la selección manual si el usuario consulta un periodo histórico.
+ if(!INDICATOR_Q||!quarters.includes(INDICATOR_Q))INDICATOR_Q=currentQuarter;
  const q=INDICATOR_Q;loadCviAudit(q);
  const [year,term]=q.split('-T'), tq=+term;
  const inQuarter=d=>!!d&&d.getFullYear()===+year&&Math.floor(d.getMonth()/3)+1===tq;
@@ -2303,8 +2320,11 @@ function indicatorPanel(){
     <h3>INDICADOR CVI · Veracidad de la información</h3>
     <div class="indicator-value">${nt?fmtPct(cvi):'—'}</div>
     <span class="indicator-status ${nt===0?'pending':cviBad?'bad':'good'}">${cviState}</span>
-    <p>Tolerancia normativa: 0.50 % · NI / NT × 100</p>
-    <div class="indicator-detail"><span>Denuncias del trimestre (NT)</span><b>${fmtNum(nt)}</b><span>Casos observados (NI)</span><b>${fmtNum(ni)}</b><span>Exceso sobre tolerancia</span><b>${fmtPct(cviEx)}</b></div>
+    <details class="indicator-more-detail" style="margin-top:8px;padding:7px 9px;border:1px solid #d8e3f2;border-radius:7px;background:#f8fbff">
+     <summary style="cursor:pointer;font-weight:700;color:#0757A6">Ver detalle y auditoría CVI</summary>
+     <div style="padding-top:8px">
+      <p>Tolerancia normativa: 0.50 % · NI / NT × 100</p>
+      <div class="indicator-detail"><span>Denuncias del trimestre (NT)</span><b>${fmtNum(nt)}</b><span>Casos observados (NI)</span><b>${fmtNum(ni)}</b><span>Exceso sobre tolerancia</span><b>${fmtPct(cviEx)}</b></div>
     <details class="indicator-note" style="margin-top:10px;padding:7px 9px;border:1px solid #d8e3f2;border-radius:7px;background:#f8fbff">
      <summary style="cursor:pointer;font-weight:700;color:#0757A6">Auditoría CVI · completar casos observados <span style="font-weight:400;text-decoration:underline">Ver detalle</span></summary>
      <div style="padding-top:8px">
@@ -2320,13 +2340,18 @@ function indicatorPanel(){
       <p style="margin:7px 0 0">NI = información no registrada + modificaciones injustificadas + inexactitudes.</p>
      </div>
     </details>
+     </div>
+    </details>
    </article>
    <article class="indicator-card">
     <h3>INDICADOR DAFP · Alumbrado fuera de plazo</h3>
     <div class="indicator-value">${apDen?fmtPct(dafp):'—'}</div>
     <span class="indicator-status ${apDen===0?'pending':dafpBad?'bad':'good'}">${dafpState}</span>
-    <p>Tolerancia normativa: 1.10 % · g / (a+b−d) × 100</p>
-    <div class="indicator-detail"><span>Denuncias no desestimadas (a+b−d)</span><b>${fmtNum(apDen)}</b><span>Atendidas fuera de plazo (g)</span><b>${fmtNum(apLate)}</b><span>Exceso sobre tolerancia</span><b>${fmtPct(dafpEx)}</b></div>
+    <details class="indicator-more-detail" style="margin-top:8px;padding:7px 9px;border:1px solid #d8e3f2;border-radius:7px;background:#f8fbff">
+     <summary style="cursor:pointer;font-weight:700;color:#0757A6">Ver detalle y variables DAFP</summary>
+     <div style="padding-top:8px">
+      <p>Tolerancia normativa: 1.10 % · g / (a+b−d) × 100</p>
+      <div class="indicator-detail"><span>Denuncias no desestimadas (a+b−d)</span><b>${fmtNum(apDen)}</b><span>Atendidas fuera de plazo (g)</span><b>${fmtNum(apLate)}</b><span>Exceso sobre tolerancia</span><b>${fmtPct(dafpEx)}</b></div>
     <details class="indicator-note" style="margin-top:10px;padding:7px 9px;border:1px solid #d8e3f2;border-radius:7px;background:#f8fbff">
      <summary style="cursor:pointer;font-weight:700;color:#0757A6">DAFP: significado de las variables <span style="font-weight:400;text-decoration:underline">Ver detalle</span></summary>
      <div style="padding-top:8px">
@@ -2338,8 +2363,13 @@ function indicatorPanel(){
       <div style="margin-top:5px"><b>Aplicación en el panel:</b> se consideran los registros de alumbrado público cuyo plazo vence en el trimestre seleccionado; se excluyen los desestimados y se cuentan como g los atendidos después de su vencimiento. La base TXT debe contener los registros de ambos grupos (a y b).</div>
      </div>
     </details>
+     </div>
+    </details>
    </article>
   </div>
+  <details class="indicator-more" style="margin-top:12px;padding:9px 12px;border:1px solid #d8e3f2;border-radius:8px;background:#f8fbff;color:#34465A">
+   <summary style="cursor:pointer;font-weight:700;color:#0757A6">Multas estimadas y exposición total · Ver detalle</summary>
+   <div style="padding-top:8px">
   <div class="indicator-grid" style="margin-top:12px">
    <article class="indicator-card"><h3>MULTA ESTIMADA · CVI</h3><div class="indicator-total">${cviBad?money(cviFine):'0.0000 UIT'}</div><p>${cviBad?'Exceso CVI × factor de multa del expediente, con conversión calibrada al caso 2024.':nt?'La multa CVI permanece en cero mientras el CVI no supere 0.50 %.':'No se estima multa CVI porque no hay denuncias en el trimestre.'}</p><p>Costo evitado referencial: S/ ${fmtNum(cviCost)}</p><span class="indicator-status ${cviBad?'bad':nt?'good':'pending'}">${cviBad?'Posible sanción':'Sin multa estimada'}</span></article>
    <article class="indicator-card"><h3>MULTA ESTIMADA · DAFP</h3><div class="indicator-total">${dafpBad?money(dafpFine):'0.0000 UIT'}</div><p>0.05 UIT × exceso porcentual (P) × denuncias no desestimadas (D).</p><p>P = ${fmtPct(dafpEx)} · D = ${fmtNum(apDen)}</p><span class="indicator-status ${dafpBad?'bad':apDen?'good':'pending'}">${dafpBad?'Posible sanción':'Sin multa estimada'}</span></article>
@@ -2368,6 +2398,8 @@ function indicatorPanel(){
    </div>
   </details>
   <p class="indicator-note"><b>Advertencia metodológica:</b> la multa CVI se aproxima usando el factor de multa S/ 248,312.14 y la conversión que reproduce el resultado de 1.9991 UIT del expediente (CVI 6.49 %). Para una liquidación oficial de otro trimestre deben actualizarse los factores COyM/VAD, WACC, impuesto, probabilidad de detección y UIT. La multa DAFP aplica la fórmula M × P × D del expediente, con M=0.05 UIT. Los importes son simulaciones de exposición, no multas firmes.</p>
+   </div>
+  </details>
  </section>`;
 }
 function patchIndicatorNode(oldNode,newNode){
