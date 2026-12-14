@@ -2253,7 +2253,7 @@ const lv=fz?['k','clase de atención']:fn?['z','zona administrativa']:fu?['zl','
 const mm={};B.forEach(r=>{if(r.reg&&okq(r.q)){const k=r.reg.getFullYear()*100+r.reg.getMonth()+1;mm[k]=(mm[k]||0)+1}});
 const I=B.filter(r=>r.k=='INT'&&!r.d&&r.ok&&r.h!=null&&r.h>=0),sc=[...new Set(I.map(r=>r.q))].filter(okq).sort().map(q=>{const x=I.filter(r=>r.q==q);return[q+(q==qq(corte)?'*':''),[x.filter(r=>r.h<=4).length,x.filter(r=>r.h>4&&r.h<=12).length,x.filter(r=>r.h>12).length]]});
 let ki=0;const kp=(c,t,v,s)=>`<div class="kp ${c}"><small>${t}</small><b>${v}</b><span>${s}</span><button class="kb" data-k="${ki++}">Ver detalle ▾</button></div>`;
-return `<div class="k5">${kp('','Denuncias',nf(B.length),f1(B.length?100*des/B.length:0)+' % desestimadas')}${kp('o','Abiertas',nf(B.filter(r=>r.ab).length),'en atención al corte')}${kp('r','Abiertas vencidas',nf(V.length),f1(ab.length?100*V.length/ab.length:0)+' % de las abiertas')}${kp(lq&&lq[1]>1.1?'r':'g','Alumbrado fuera de plazo',lq?f2(lq[1])+' %':'–',lq?`%DAFP ${lq[0]}${lq[0]==qq(corte)?' (en curso)':''} · meta 1,1 % · con pendientes ${f2(lq[2])} %`:'sin plazos vencidos')}${kp('r','Interrupciones > 12 h',nf(i12),'abiertas; requieren sustento técnico')}</div><div id="kd" class="kd" hidden></div>
+return `<div class="k5">${kp('','Denuncias',nf(B.length),f1(B.length?100*des/B.length:0)+' % desestimadas')}${kp('o','Abiertas',nf(B.filter(r=>r.ab).length),'en atención al corte')}${kp('r','Abiertas vencidas',nf(V.length),f1(ab.length?100*V.length/ab.length:0)+' % de las abiertas')}${kp(lq&&lq[1]>1.1?'r':'g','Alumbrado fuera de plazo',lq?f2(lq[1])+' %':'–',lq?`%DAFP ${lq[0]}${lq[0]==qq(corte)?' (en curso)':''} · meta 1,1 % · fuera de plazo o pendientes ${f2(lq[2])} %`:'sin plazos vencidos')}${kp('r','Interrupciones > 12 h',nf(i12),'abiertas; requieren sustento técnico')}</div><div id="kd" class="kd" hidden></div>
 <div class="cg">${card('COMPARAR','Abiertas vencidas por '+lv[1],hbar(gp(V,lv[0]).map(([k,v])=>[lv[0]=='k'?KN[k]:k,v,lv[0]=='k'?null:k]),flk),'Barras de mayor a menor. Haz clic en una barra para filtrar.')}${card('EVOLUCIÓN','Denuncias por mes',lineC(Object.keys(mm).sort().map(k=>[MES[k%100-1]+' '+String(Math.floor(k/100)).slice(2)+(k==corte.getFullYear()*100+corte.getMonth()+1?'*':''),mm[k]])),'Tendencia de las denuncias registradas. * = mes en curso.')}${card('COMPOSICIÓN','Interrupciones por tiempo de reposición',stackC(sc),'Columnas al 100 % por trimestre, solo cerradas. * = trimestre en curso.')}${card('META vs REAL','%DAFP de alumbrado por trimestre',metaC(mq.map(q=>[q[0]+(q[0]==qq(corte)?'*':''),q[1]]),1.1),'Rojo = excede la tolerancia de 1,1 %. * = trimestre en curso.')}${card('RANKING','Zonas con más abiertas vencidas',hbar(gp(V,'z').map(([k,v])=>[k,v,k]),'fz',true),'La primera, resaltada, es la prioridad. Clic para filtrar.')}</div>`}
 let KD=[],KOPEN=-1;
 function kdMap(dd){const S={};dd.split('<h2>').filter(Boolean).forEach(x=>{const i=x.indexOf('</h2>');S[x.slice(0,i).split(/[ :,(]/)[0]]='<h3>'+x.slice(0,i)+'</h3>'+x.slice(i+5)});return[(S['Jerarquía']||'')+(S['Calidad']||''),(S['Abiertas']||'')+(S['Riesgo']||''),S['Detalle']||'',S['Alumbrado']||'',S['Interrupciones']||'']}
@@ -2302,7 +2302,7 @@ function indicatorPanel(){
  const nt=cviRows.length, ni=+CVI_AUDIT.omitted+ +CVI_AUDIT.modified+ +CVI_AUDIT.inaccurate;
  const cvi=nt?100*ni/nt:0, cviEx=Math.max(0,cvi-CVI_TOL);
  const cviCost=cviEx/100*CVI_FACTOR, cviFine=cviCost*CVI_CASE_CONVERSION;
- const apRows=D.filter(r=>r.k==='AP'&&inQuarter(r.venc));
+ const apRows=D.filter(r=>r.k==='AP'&&r.venc&&r.venc<=corte&&inQuarter(r.venc));
  const apDen=apRows.filter(r=>!r.d).length;
  const apLate=apRows.filter(r=>!r.d&&r.ok&&r.sol&&r.venc&&r.sol>r.venc).length;
  const dafp=apDen?100*apLate/apDen:0, dafpEx=Math.max(0,dafp-DAFP_TOL);
@@ -2360,7 +2360,7 @@ function indicatorPanel(){
       <div><b>d:</b> Deficiencias desestimadas de los grupos a y b (d = d<sub>a</sub> + d<sub>b</sub>).</div>
       <div><b>g:</b> Deficiencias subsanadas fuera de plazo, sin contar las desestimadas (g = a<sub>fp</sub> + b<sub>fp</sub>).</div>
       <div style="margin-top:5px"><b>Fórmula:</b> %DAFP = g × 100 / (a + b − d).</div>
-      <div style="margin-top:5px"><b>Aplicación en el panel:</b> se consideran los registros de alumbrado público cuyo plazo vence en el trimestre seleccionado; se excluyen los desestimados y se cuentan como g los atendidos después de su vencimiento. La base TXT debe contener los registros de ambos grupos (a y b).</div>
+      <div style="margin-top:5px"><b>Aplicación en el panel:</b> se consideran los registros de alumbrado público cuyo plazo vence en el trimestre seleccionado y hasta la fecha de corte de la base; se excluyen los desestimados y se cuentan como g los atendidos después de su vencimiento. Los vencimientos posteriores al corte no ingresan todavía al denominador. La base TXT debe contener los registros de ambos grupos (a y b).</div>
      </div>
     </details>
      </div>
