@@ -1497,9 +1497,15 @@ const DIST=[["210502","CAPAZO","EL COLLAO","M166.6,390.0L167.5,390.2L167.6,390.9
 const $=s=>document.querySelector(s),DTS=['DT1','DT2','DT3','DT4','DT5'],U=[3,3,7,45,7],R=[10,7,14,45,14];
 const FER='1/1 2/4 3/4 1/5 29/6 28/7 29/7 6/8 30/8 8/10 1/11 8/12 9/12 25/12',SN={1:'ST1',2:'ST2',3:'ST3',4:'ST4',5:'ST5',6:'ST6',10:'SER'};
 const UO=['PUNO','JULIACA','OESTE','SUR','ESTE','GERENCIA TECNICA','GERENCIA COMERCIAL'],DEST={PUNO:'PUNO COMERCIAL',JULIACA:'JULIACA COMERCIAL'},ESTS=['CERRADO','DESESTIMADO','REGISTRADO','EN PROCESO'];
-const M={};REL.forEach(([u,zn,z])=>M[z]=[u,zn.trim()]);
+// Normalización única para evitar diferencias por tildes, espacios, guiones o signos.
+const normKey=s=>String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toUpperCase().replace(/[^A-Z0-9]/g,'');
+const M={};REL.forEach(([u,zn,z])=>{const key=normKey(z);if(key&&!M[key])M[key]=[u,zn.trim(),z];});
+const relacionDe=z=>M[normKey(z)]||null;
 // Corrección territorial validada para registros originalmente asignados a JULIACA 032 MAYORES o PUNO ZONA 033 MAYORES. La regla se aplica por UBIGEO.
-const ZONAL_UBIGEO_CORRECTION={'210203':'AZANGARO','211101':'JULIACA','210601':'HUANCANE','211001':'PUTINA','210110':'PUNO','211104':'JULIACA','210801':'AYAVIRI','210406':'DESAGUADERO','210903':'MOHO','210106':'ILAVE'};
+// UBIGEO -> Zonal, únicamente para corregir la asignación de registros que llegan
+// etiquetados como zonas de Grandes Clientes. No se inventa la zona administrativa.
+const ZONAL_UBIGEO_CORRECTION={'210203':'AZANGARO','211101':'JULIACA','210601':'HUANCANE','211001':'PUTINA','210110':'PUNO','211104':'JULIACA','210801':'AYAVIRI','210406':'POMATA','210903':'MOHO','210106':'CHUCUITO'};
+const ZONAL_TO_UNIDAD={PUNO:'PUNO',JULIACA:'JULIACA',AZANGARO:'OESTE',AYAVIRI:'OESTE',HUANCANE:'ESTE',PUTINA:'ESTE',MOHO:'ESTE',POMATA:'SUR',CHUCUITO:'PUNO',DESAGUADERO:'SUR',ILAVE:'SUR'};
 const ZONAS_ORIGEN_CORRECCION=new Set(['JULIACA 032 MAYORES','PUNO ZONA 033 MAYORES']);
 $('#par').innerHTML='<table><tr><th>DT</th><th>Urbana (ST1–ST3), días hábiles</th><th>Urbano rural, rural, SER</th></tr>'+DTS.map((t,i)=>`<tr><td>${t}</td><td><input type="number" id="u${i}" value="${U[i]}"></td><td><input type="number" id="r${i}" value="${R[i]}"> ${i?'hábiles':'calendario'}</td></tr>`).join('')+`</table><p>Días hábiles: riesgo grave <input type="number" id="o0" value="1"> deterioro <input type="number" id="o1" value="10"> facturación <input type="number" id="o2" value="5"></p><p>Feriados (día/mes), pendientes de validar para Puno:<textarea id="fer" rows="2">${FER}</textarea></p><button id="go">Guardar parámetros (administrador)</button>`;
 let SRC=[],D=[],corte=new Date(),LAST=null,LASTCSV='';
@@ -1507,7 +1513,7 @@ const pd=s=>{const m=/^(\d+)\/(\d+)\/(\d{4}) (\d+):(\d+)/.exec(s||'');return m?n
 const dec=m=>m?new Date(Math.floor(m/1e8),Math.floor(m/1e6)%100-1,Math.floor(m/1e4)%100,Math.floor(m/100)%100,m%100):null;
 const qq=d=>d.getFullYear()+'-T'+(Math.floor(d.getMonth()/3)+1);
 const kind=c=>/INTERRUP/.test(c)?'INT':/SERVICIO DE AP|ALUMBRADO/.test(c)?'AP':/RIESGO/.test(c)?'RIE':/DETERIORO/.test(c)?'DET':/FACTURACI/.test(c)?'FAC':'OTR';
-const toRec=a=>({reg:dec(a[0]),sol:dec(a[1]),est:ESTS[a[2]],k:a[3],st:a[4],z:ZL[a[5]],dt:a[6],sed:!!a[7],pred:!!a[8],cod:a[9],ubi:a[10]||'',sum:a[11]||''}),enc=d=>d?d.getFullYear()*1e8+(d.getMonth()+1)*1e6+d.getDate()*1e4+d.getHours()*100+d.getMinutes():null;
+const toRec=a=>({reg:dec(a[0]),sol:dec(a[1]),est:ESTS[a[2]],k:a[3],st:a[4],z:ZL[a[5]],dt:a[6],sed:!!a[7],pred:!!a[8],cod:a[9],ubi:a[10]||'',sum:a[11]||'',dep:a[12]||'',prov:a[13]||'',dist:a[14]||'',localidad:a[15]||'',sistema:a[16]||'',zonaLocalidad:a[17]||'',tipoDenuncia:a[18]||'',tipoAtencion:a[19]||'',amt:a[20]||'',claseAtencion:a[21]||''}),enc=d=>d?d.getFullYear()*1e8+(d.getMonth()+1)*1e6+d.getDate()*1e4+d.getHours()*100+d.getMinutes():null;
 function fromFile(t){
 const L=t.replace(/\r/g,'').split('\n'),H=L[0].split('\t'),n=H.length,rec=[];let c=null;
 for(let i=1;i<L.length;i++){if(/^\d{16}\t/.test(L[i])){if(c!==null)rec.push(c);c=L[i]}else if(c!==null)c+=' '+L[i]}
@@ -1535,7 +1541,7 @@ return rec.map(x=>{
   const k=kind(r.NombreClaseAtencion||''),ta=r.NombreTipoAtencion||'',m=/DT(\d)/.exec(ta);
   const sk=Object.keys(r).find(h=>/^(NUMERODESUMINISTRO|NROSUMINISTRO|CODIGOSUMINISTRO|SUMINISTRO|NUMSUMINISTRO)$/.test(h.toUpperCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^A-Z0-9]/g,'')));
   const reg=recoverDate(f,regIdx,regIdx),sol=recoverDate(f,solIdx,solIdx);
-  return{reg,sol,est:r.NombreEstadoIncidenteOperativo,k,st:r.CodigoSectorTipico||'',z:r.NombreZonaAdministrativa||'(sin zona)',localidad:r.NombreLocalidadNTCSE||'',tipoDenuncia:r.NombreTipoDenuncia||'',tipoAtencion:r.NombreTipoAtencion||'',zonaLocalidad:r.NombreZonaAdministrativaZona||r.NombreZonaAdministrativa||'',claseAtencion:r.NombreClaseAtencion||'',amt:r.AlimentadorAMT||r.NombreAlimentador||r.Alimentador||'',dt:k=='AP'&&m?'DT'+m[1]:null,sed:k=='AP'&&/AFECTEN A TODAS/.test(ta),pred:/FALTA DE SERVICIO EN EL PREDIO/i.test(r.DescripcionIncidenteOperativo||''),cod:r.CodigoIncidenteOperativo,ubi:(r.Ubigeo||'').trim(),sum:sk?String(r[sk]||'').trim():''}
+  return{reg,sol,est:r.NombreEstadoIncidenteOperativo,k,st:r.CodigoSectorTipico||'',z:r.NombreZonaAdministrativa||'(sin zona)',localidad:r.NombreLocalidadNTCSE||'',tipoDenuncia:r.NombreTipoDenuncia||'',tipoAtencion:r.NombreTipoAtencion||'',zonaLocalidad:r.NombreZonaAdministrativaZona||r.NombreZonaAdministrativa||'',claseAtencion:r.NombreClaseAtencion||'',amt:r.AlimentadorAMT||r.NombreAlimentador||r.Alimentador||'',dep:r.NombreDepartamento||'',prov:r.NombreProvincia||'',dist:r.NombreDistrito||'',sistema:r.NombreSistemaElectricoDistribucion||'',dt:k=='AP'&&m?'DT'+m[1]:null,sed:k=='AP'&&/AFECTEN A TODAS/.test(ta),pred:/FALTA DE SERVICIO EN EL PREDIO/i.test(r.DescripcionIncidenteOperativo||''),cod:r.CodigoIncidenteOperativo,ubi:(r.Ubigeo||'').trim(),sum:sk?String(r[sk]||'').trim():''}
 });
 }
 const u=a=>[...new Set(a)].sort().map(x=>[x,x]);
@@ -1546,30 +1552,98 @@ const hab=(d,n)=>{const x=new Date(d);while(n>0){x.setDate(x.getDate()+1);if(!is
 const cal=(d,n)=>{const x=new Date(d);do x.setDate(x.getDate()+1);while(isH(x));x.setDate(x.getDate()+n-1);return eod(x)};
 let mx=0;N.forEach(r=>{if(r.reg&&+r.reg>mx)mx=+r.reg});corte=new Date(mx||Date.now());
 const yc={};N.forEach(r=>{if(r.reg){const y=r.reg.getFullYear();yc[y]=(yc[y]||0)+1}});const YR=+Object.keys(yc).sort((a,b)=>yc[b]-yc[a])[0];
+// Perfil territorial por suministro: solo se infiere cuando todos los registros completos
+// del mismo suministro coinciden en UBIGEO, departamento, provincia, distrito y localidad.
+const geoProfiles=new Map(),geoConflicts=new Set();
+N.forEach(r=>{const s=String(r.sum||'').trim(),u=String(r.ubi||'').trim(),d=String(r.dep||'').trim(),p=String(r.prov||'').trim(),t=String(r.dist||'').trim(),l=String(r.localidad||'').trim();if(!s||!u||!d||!p||!t||!l)return;const profile=JSON.stringify([u,d,p,t,l].map(x=>normKey(x)));if(!geoProfiles.has(s))geoProfiles.set(s,{key:profile,values:[u,d,p,t,l]});else if(geoProfiles.get(s).key!==profile)geoConflicts.add(s);});
 D=N.map(r=>{const reg=r.reg,k=r.k,urb=['1','2','3'].includes(r.st),est=r.est;let v=null,i=r.dt?r.dt[2]-1:0;
 if(reg){if(k=='AP'){if(r.sed)v=new Date(+reg+864e5);else if(r.dt)v=(urb||i)?hab(reg,num((urb?'u':'r')+i)):cal(reg,num('r0'))}else if(k=='RIE')v=hab(reg,num('o0'));else if(k=='DET')v=hab(reg,num('o1'));else if(k=='FAC')v=hab(reg,num('o2'))}
-let z=r.z,m=M[z];const zonaOriginal=r.z||'',ub=(r.ubi||'').trim();let zonalCorregida=false;
-const normTxt=s=>String(s||'').normalize('NFD').replace(/[\\u0300-\\u036f]/g,'').replace(/\\s+/g,' ').trim().toUpperCase();
-const localidad=normTxt(r.localidad),zonaNorm=normTxt(r.z),denuncia=normTxt(r.tipoDenuncia),atencion=normTxt(r.tipoAtencion),zonaLocalidad=normTxt(r.zonaLocalidad),amt=normTxt(r.amt);
+let z=r.z;const zonaOriginal=r.z||'';let zonalCorregida=false;
+const normTxt=s=>String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/\s+/g,' ').trim().toUpperCase();
+const suministro=String(r.sum||'').trim(),perfil=geoProfiles.get(suministro);
+let ub=String(r.ubi||'').trim(),depGeo=String(r.dep||''),provGeo=String(r.prov||''),distGeo=String(r.dist||''),localidadGeo=String(r.localidad||''),geoInferido=false,geoInconsistente=geoConflicts.has(suministro);
+if(perfil&&!geoInconsistente){
+ const actuales=[ub,depGeo,provGeo,distGeo,localidadGeo],normalizados=actuales.map(x=>normKey(x));
+ const contradice=actuales.some((x,i)=>!!String(x||'').trim()&&normalizados[i]!==perfil.key.split('|')[i]);
+ if(contradice)geoInconsistente=true;
+ else{
+  if(!ub){ub=perfil.values[0];geoInferido=true;}
+  if(!depGeo){depGeo=perfil.values[1];geoInferido=true;}
+  if(!provGeo){provGeo=perfil.values[2];geoInferido=true;}
+  if(!distGeo){distGeo=perfil.values[3];geoInferido=true;}
+  if(!localidadGeo){localidadGeo=perfil.values[4];geoInferido=true;}
+ }
+}
+const localidad=normTxt(localidadGeo),zonaNorm=normTxt(r.z),zonaKey=normKey(r.z),denuncia=normTxt(r.tipoDenuncia),atencion=normTxt(r.tipoAtencion),zonaLocalidad=normTxt(r.zonaLocalidad),amt=normTxt(r.amt);
+const m=relacionDe(z);
 const hasFactura=denuncia.includes('FACTURA'),hasPredio=atencion.includes('PREDIO');
 const punoLocalidades=['ATUNCOLLA','CHUCUITO','PAUCARCOLLA','VILQUE','ACORA','PLATERIA'];
 const juliacaLocalidades=['ACHAYA','CABANA','CABANILLAS','CAMINACA','CAPACHICA','CARACOTO','SAMAN'];
 const punoZones=['PUNO ZONA 031','PUNO ZONA 030','PUNO ZONA 029','PUNO ZONA 026','CHUCUITO','VILQUE'];
 const juliacaZones=['JULIACA 016 SALIDA LAMPA - AEROPUERTO','JULIACA 017 RINCONADA - SALIDA PUNO','JULIACA 015 MIRAFLORES - PUEBLO DE DIOS','JULIACA 037 SALIDA PUNO','JULIACA 014 HOSPITAL - RIO TOROCOCHA','JULIACA 013 CERCADO','JULIACA 012 SALIDA CUSCO','JULIACA 036 SALIDA AREQUIPA','JULIACA 035 SALIDA HUANCANE'];
-const commercialPuno=hasPredio||hasFactura ? (punoZones.some(x=>normTxt(x)===zonaNorm)||punoLocalidades.some(x=>normTxt(x)===localidad)||punoLocalidades.some(x=>normTxt(x)===zonaLocalidad)||ub==='210101') : false;
-const commercialJuliaca=hasPredio||hasFactura ? (juliacaZones.some(x=>normTxt(x)===zonaNorm)||juliacaLocalidades.some(x=>normTxt(x)===localidad)||juliacaLocalidades.some(x=>normTxt(x)===zonaLocalidad)||ub==='211101') : false;
+const commercialPuno=hasPredio||hasFactura ? (punoZones.some(x=>normKey(x)===zonaKey)||punoLocalidades.some(x=>normKey(x)===normKey(localidad))||punoLocalidades.some(x=>normKey(x)===normKey(zonaLocalidad))||ub==='210101') : false;
+const commercialJuliaca=hasPredio||hasFactura ? (juliacaZones.some(x=>normKey(x)===zonaKey)||juliacaLocalidades.some(x=>normKey(x)===normKey(localidad))||juliacaLocalidades.some(x=>normKey(x)===normKey(zonaLocalidad))||ub==='211101') : false;
 if(r.pred&&m&&DEST[m[1]])z=DEST[m[1]];
-if(ZONAS_ORIGEN_CORRECCION.has(zonaOriginal)&&ZONAL_UBIGEO_CORRECTION[ub]){z=ZONAL_UBIGEO_CORRECTION[ub];zonalCorregida=true;}
+const esZonaGrandesClientes=ZONAS_ORIGEN_CORRECCION.has(normTxt(zonaOriginal));
+const requiereRevisionUbigeo=esZonaGrandesClientes&&!ZONAL_UBIGEO_CORRECTION[ub];
+let zonalPorUbigeo='';
+if(esZonaGrandesClientes&&ZONAL_UBIGEO_CORRECTION[ub]){
+  zonalPorUbigeo=ZONAL_UBIGEO_CORRECTION[ub];
+  // Solo sustituir la zona administrativa cuando el UBIGEO identifica una zona
+  // que existe expresamente en REL. En los demás casos se conserva el dato original
+  // y se asigna únicamente Unidad Zonal/Zonal para revisión de la zona específica.
+  if(relacionDe(zonalPorUbigeo))z=zonalPorUbigeo;
+  else z=zonaOriginal;
+  zonalCorregida=true;
+}
 // BLOQUE 3: los registros comerciales derivados de los bloques 1 y 2
 // se asignan una sola vez, antes de la correspondencia territorial.
-if(hasFactura||hasPredio){
+if((hasFactura||hasPredio)&&!zonalCorregida&&!requiereRevisionUbigeo){
  if(commercialPuno)z='PUNO COMERCIAL';
  else if(commercialJuliaca)z='JULIACA COMERCIAL';
  else if(ub==='210101')z='PUNO COMERCIAL';
  else if(ub==='211101')z='JULIACA COMERCIAL';
 }
-const m2=M[z]||['(sin relación)','(sin relación)'];
-return{...r,z,zonaOriginal,zonalCorregida,zonalCriterio:zonalCorregida?`UBIGEO ${ub}`:'',un:m2[0],zl:m2[1],bloque:hasFactura||hasPredio?'BLOQUE 3':(zonaNorm.includes('JULIACA 032')||zonaNorm.includes('PUNO ZONA 033')?'BLOQUE 1':'BLOQUE 2'),asignacionEstado:(!r.z||r.z==='(sin zona)')?'SIN ASIGNACIÓN':((!M[z]&&z!=='PUNO COMERCIAL'&&z!=='JULIACA COMERCIAL')?'PENDIENTE DE REVISIÓN':'ASIGNADO'),venc:v,d:est=='DESESTIMADO',ab:est=='REGISTRADO'||est=='EN PROCESO',ok:est=='CERRADO',h:reg&&r.sol?(r.sol-reg)/36e5:null,q:reg&&reg.getFullYear()==YR?qq(reg):'(fuera del periodo)'}});
+// VALIDACIÓN GEOGRÁFICA: la zona administrativa no prevalece si contradice
+// un conjunto coherente y verificable de UBIGEO + departamento + provincia + distrito.
+// Caso confirmado: UBIGEO 210109 = Mañazo (Puno); la localidad VILQUE existe en REL
+// como PUNO -> PUNO -> VILQUE. Se conserva la zona original para auditoría.
+const depKey=normKey(depGeo),provKey=normKey(provGeo),distKey=normKey(distGeo),locKey=normKey(localidadGeo);
+let correccionGeografica=false,revisionGeografica=false,detalleGeografico='';
+if(geoInconsistente){
+  revisionGeografica=true;
+  detalleGeografico='El mismo suministro presenta datos territoriales contradictorios entre sus registros; no se infiere una ubicación y requiere revisión.';
+}
+if(!revisionGeografica&&ub==='210109'){
+  if(depKey==='PUNO'&&provKey==='PUNO'&&distKey==='MANAZO'&&locKey==='VILQUE'&&relacionDe('VILQUE')){
+    z='VILQUE';correccionGeografica=true;
+    detalleGeografico=(geoInferido?'Perfil territorial único recuperado de otros reclamos del mismo suministro. ':'')+'UBIGEO 210109 + PUNO/PUNO/MAÑAZO + localidad VILQUE: corregido mediante REL a PUNO → PUNO → VILQUE.';
+  }else{
+    revisionGeografica=true;
+    detalleGeografico='UBIGEO 210109 identifica MAÑAZO, pero departamento/provincia/distrito/localidad están incompletos o no coinciden. Requiere revisión; no se conserva LAMPA como asignación válida.';
+  }
+}
+// UBIGEO 211104 identifica CARACOTO (San Román); si los demás campos no confirman
+// ese mismo territorio, se bloquea la asignación automática.
+if(!revisionGeografica&&ub==='211104'&&!(depKey==='PUNO'&&provKey==='SANROMAN'&&distKey==='CARACOTO')){
+  revisionGeografica=true;correccionGeografica=false;
+  detalleGeografico='UBIGEO 211104 identifica CARACOTO (San Román), pero los demás campos no lo confirman. Requiere revisión.';
+}
+// Se conserva la relación REL de LAMPA cuando no existe evidencia territorial concluyente para cambiarla.\n// Caracoto confirmado no se reasigna a LAMPA: no hay correspondencia específica
+// CARACOTO en REL para el bloque territorial general; queda para validación del área.
+if(ub==='211104'&&depKey==='PUNO'&&provKey==='SANROMAN'&&distKey==='CARACOTO'&&normKey(z)==='LAMPA'){
+  revisionGeografica=true;detalleGeografico='UBIGEO y distrito identifican CARACOTO (San Román), pero la zona administrativa es LAMPA. No existe correspondencia CARACOTO en REL; requiere validación.';
+}
+const relacionFinal=relacionDe(z);
+const relacionUbigeo=zonalCorregida?relacionDe(zonalPorUbigeo):null;
+const unidadZonalUbigeo=zonalCorregida?ZONAL_TO_UNIDAD[zonalPorUbigeo]:'';
+const m2=(correccionGeografica&&relacionFinal?relacionFinal:(zonalCorregida&&unidadZonalUbigeo?[unidadZonalUbigeo,zonalPorUbigeo]:null)||relacionFinal||(['PUNO COMERCIAL','JULIACA COMERCIAL'].includes(z)?['GERENCIA COMERCIAL','OP.COMERCIALES',z]:null)||(['PUNO ZONA 033 MAYORES','JULIACA 032 MAYORES'].includes(z)?['GERENCIA COMERCIAL','GRANDES CLIENTES',z]:null)||['(sin relación)','(sin relación)',null]);
+const zonaExactaValidada=!!(relacionFinal||relacionUbigeo||['PUNO COMERCIAL','JULIACA COMERCIAL'].includes(z));
+const sinZona=!zonaOriginal||normKey(zonaOriginal)==='SINZONA';
+const asignado=!revisionGeografica&&zonaExactaValidada&&!requiereRevisionUbigeo&&(!zonalCorregida||!!relacionUbigeo);
+const asignacionEstado=sinZona?'SIN ASIGNACIÓN':(asignado?'ASIGNADO':'PENDIENTE DE REVISIÓN');
+const asignacionDetalle=revisionGeografica?detalleGeografico:(asignado?(correccionGeografica?detalleGeografico:(zonalCorregida?`Zona identificada por UBIGEO ${ub}: ${z}`:(z!==zonaOriginal?`Asignado mediante regla comercial/territorial: ${z}`:'Relación encontrada en tabla territorial REL'))):(sinZona?'El registro no contiene zona administrativa de origen':(zonalCorregida?`UBIGEO ${ub} permite identificar Unidad Zonal ${unidadZonalUbigeo||'no determinada'} y Zonal ${zonalPorUbigeo}, pero no la zona administrativa específica; requiere revisión`:(requiereRevisionUbigeo?`La zona ${zonaOriginal} corresponde a Grandes Clientes, pero el UBIGEO ${ub||'no informado'} no tiene una regla territorial validada; requiere revisión`:`La zona "${zonaOriginal}" no tiene relación validada en REL; UBIGEO ${ub||'no informado'} queda para revisión`))));
+return{...r,z,zonaOriginal,zonalCorregida,correccionGeografica,revisionGeografica,zonalCriterio:correccionGeografica?`UBIGEO ${ub} + PUNO/PUNO/MAÑAZO + localidad ${r.localidad}`:(zonalCorregida?`UBIGEO ${ub}`:''),un:m2[0],zl:m2[1],asignacionEstado,asignacionDetalle,bloque:hasFactura||hasPredio?'BLOQUE 3':(zonaNorm.includes('JULIACA 032')||zonaNorm.includes('PUNO ZONA 033')?'BLOQUE 1':'BLOQUE 2'),venc:v,d:est=='DESESTIMADO',ab:est=='REGISTRADO'||est=='EN PROCESO',ok:est=='CERRADO',h:reg&&r.sol?(r.sol-reg)/36e5:null,q:reg&&reg.getFullYear()==YR?qq(reg):'(fuera del periodo)'}});
 const o=(a,id,all)=>`<select id="${id}"><option value="">${all}</option>${a.map(x=>`<option value="${x[0]}">${x[1]}</option>`).join('')}</select>`;
 $('#filt').innerHTML=`Unidad Zonal ${o(UO.filter(x=>D.some(r=>r.un==x)).map(x=>[x,x]),'fu','Todas')} Zonal ${o(u(D.map(r=>r.zl)),'fn','Todas')} Zona ${o(u(D.map(r=>r.z)),'fz','Todas')} Sector ${o([...new Set(D.map(r=>r.st).filter(Boolean))].sort((a,b)=>a-b).map(x=>[x,SN[x]||x]),'fs','Todos')} Trimestre ${o(u(D.map(r=>r.q).filter(okq)),'fq','Todos')} <label for="fini"><b>Fecha inicio:</b></label> <input type="date" id="fini" title="Fecha inicial del periodo"> <label for="ffin"><b>Fecha fin:</b></label> <input type="date" id="ffin" title="Fecha final del periodo"> <button type="button" id="freset">Limpiar fechas</button>`;
 document.querySelectorAll('#filt select').forEach(s=>s.onchange=render);
@@ -1724,7 +1798,7 @@ async function toggleElectricLayer(id,enabled){
   // Se inspeccionan los atributos disponibles porque los nombres de campo pueden variar entre SHP.
   const phaseColor=feature=>{
    const props=feature&&feature.properties||{};
-   const text=Object.entries(props).map(([k,v])=>(String(k)+' '+String(v??''))).join(' ').normalize('NFD').replace(/[\\u0300-\\u036f]/g,'').toLowerCase();
+   const text=Object.entries(props).map(([k,v])=>(String(k)+' '+String(v??''))).join(' ').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
    if(/tri.?fas|3\\s*fas|tres\\s*fas|3f/.test(text))return '#1677e8';
    if(/bi.?fas|2\\s*fas|dos\\s*fas|2f/.test(text))return '#d000a8';
    if(/mono.?fas|1\\s*fas|una\\s*fas|1f/.test(text))return '#e32636';
@@ -2570,6 +2644,11 @@ dd+='<h2>Abiertas por antigüedad</h2>'+T(['Clase',...bd],Object.keys(NM).map(k=
 const lst=ab.filter(r=>r.reg).map(r=>({r,v:vcd(r),h:age(r)})).sort((a,b)=>b.v-a.v||b.h-a.h);
 dd+=`<h2>Detalle de abiertas y abiertas vencidas</h2><p class="mu">Primeras 200 de ${lst.length.toLocaleString('es-PE')}: vencidas primero, de la más antigua a la más reciente.</p>`+T(['Código','Registro','Clase','DT','Unidad Zonal','Zonal','Zona','Estado','Días abierta','Situación'],lst.slice(0,200).map(({r,v,h})=>[r.cod||'',r.reg.toLocaleDateString('es-PE'),NM[r.k]||({RIE:'Riesgo grave',DET:'Deterioro',FAC:'Facturación',OTR:'Otras'}[r.k]||r.k),r.dt||'',r.un,r.zl,r.z,r.est,(h/24).toFixed(1),v?'<span class="er">Vencida</span>':'En plazo']));
 dd+='<h2>Calidad del dato</h2>'+T(['Observación','Casos'],[['Cerradas sin fecha de solución',B.filter(r=>r.ok&&!r.sol).length],['Solución anterior al registro',B.filter(r=>r.h!=null&&r.h<0).length],['Fecha de registro ilegible',B.filter(r=>!r.reg).length],['Alumbrado sin DT (sin parámetro de plazo)',B.filter(r=>r.k=='AP'&&!r.venc).length],['Sin sector típico',B.filter(r=>!r.st).length],['Fuera del periodo del archivo (sin fecha o de otro año)',B.filter(r=>r.q=='(fuera del periodo)').length],['Reclasificadas a zona comercial',B.filter(r=>r.pred&&/COMERCIAL/.test(r.z)).length]]);
+const sinRelacion=B.filter(r=>r.asignacionEstado!=='ASIGNADO');
+const sinRelacionAbiertas=sinRelacion.filter(r=>r.ab).length;
+const sinRelacionDesestimadas=sinRelacion.filter(r=>r.d).length;
+dd+=`<h2>Auditoría de asignación territorial</h2><p class="mu">Incluye todos los estados, también las denuncias desestimadas. Registros pendientes de relación: ${sinRelacion.length.toLocaleString('es-PE')} · abiertas: ${sinRelacionAbiertas.toLocaleString('es-PE')} · desestimadas: ${sinRelacionDesestimadas.toLocaleString('es-PE')}. Se muestran hasta 200 registros para revisión; los datos originales se conservan.</p>`+T(['Código','Estado denuncia','Unidad Zonal','Zonal','Zona original','UBIGEO','Motivo / regla pendiente'],sinRelacion.slice(0,200).map(r=>[esc(r.cod||''),esc(r.est||''),esc(r.un||''),esc(r.zl||''),esc(r.zonaOriginal||''),esc(r.ubi||''),esc(r.asignacionDetalle||'')]));
+
 KD=kdMap(dd);
 LAST={B,fz,fs,fu,fn,fq};$('#out').innerHTML=h;indicatorInit();initStreetMap();mapInit();dashInit()}
 let db=null,canEdit=false,ver=0,Qp=Promise.resolve();
@@ -2839,7 +2918,7 @@ if(!SRC.length){$('#info').textContent='No hay datos cargados para publicar.';re
 const btn=$('#saveHtml');btn.disabled=true;const original=btn.textContent;btn.textContent='Preparando publicación…';
 try{
 const zs=[...new Set(SRC.map(r=>r.z))],zi={};zs.forEach((z,i)=>zi[z]=i);
-const rows=SRC.map(r=>[enc(r.reg),enc(r.sol),ESTS.indexOf(r.est),r.k,r.st,zi[r.z],r.dt,r.sed?1:0,r.pred?1:0,r.cod,r.ubi,r.sum||'']);
+const rows=SRC.map(r=>[enc(r.reg),enc(r.sol),ESTS.indexOf(r.est),r.k,r.st,zi[r.z],r.dt,r.sed?1:0,r.pred?1:0,r.cod,r.ubi,r.sum||'',r.dep||'',r.prov||'',r.dist||'',r.localidad||'',r.sistema||'',r.zonaLocalidad||'',r.tipoDenuncia||'',r.tipoAtencion||'',r.amt||'',r.claseAtencion||'']);
 const payload={z:zs,params:getP(),rows};
 let html='<!doctype html>\n'+document.documentElement.outerHTML;
 // La copia que se publica siempre debe arrancar sin sesión, aunque el administrador esté conectado ahora.
